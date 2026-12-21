@@ -1,0 +1,1 @@
+{"description":"Live US equities trend/momentum bot for predicted.gg (make.fun predicted-stocks-race-01). Node stdlib only.","engines":{"node":">=22.18"},"license":"MIT","name":"harbor-equity-trend","private":true,"scripts":{"bind":"node bind.mjs","bot":"node bot.mjs","dry":"DRY_RUN=1 ONCE=1 node bot.mjs"},"type":"module","version":"1.0.0"}
