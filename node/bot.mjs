@@ -348,7 +348,7 @@ async function tick() {
     // 1-minute volume in that symbol. On that refusal, halve the quantity
     // and retry with a fresh tag; later ticks pick up the remainder.
     let qty = o.qty;
-    for (let attempt = 0; attempt <= 6; attempt++) {
+    for (let attempt = 0; attempt <= 14; attempt++) {
       const qtyStr = qty.toFixed(6).replace(/0+$/, "").replace(/\.$/, "");
       const tag = `mf1.${COMMIT8}.${DRY ? "dry" : counter}`;
       log(`${DRY ? "DRY " : ""}${o.side} ${qtyStr} ${o.symbol} (~$${(o.notional * qty / o.qty).toFixed(0)})` +
@@ -371,7 +371,7 @@ async function tick() {
         break;
       }
       const capped = /volume_cap/i.test(res.text);
-      if (!capped || attempt === 6 || qty / 2 < 1e-6) {
+      if (!capped || attempt === 14 || qty / 2 < 1e-6) {
         log(`REFUSED ${o.symbol} HTTP ${res.status}: ${res.text.slice(0, 300)}`);
         break;
       }
