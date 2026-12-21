@@ -344,27 +344,39 @@ async function tick() {
   if (orders.length === 0) { log("no orders this tick (targets within band)"); return; }
   let counter = DRY ? 0 : await nextOrderCounter();
   for (const o of orders) {
-    const qtyStr = o.qty.toFixed(6).replace(/0+$/, "").replace(/\.$/, "");
-    const tag = `mf1.${COMMIT8}.${DRY ? "dry" : counter}`;
-    log(`${DRY ? "DRY " : ""}${o.side} ${qtyStr} ${o.symbol} (~$${o.notional.toFixed(0)})` +
-        ` weight ${(o.from * 100).toFixed(2)}% -> ${(o.to * 100).toFixed(2)}% tag=${tag}`);
-    if (DRY || !regularOpen) continue;
-    const body = {
-      client_order_id: tag,
-      symbol: o.symbol,
-      asset_class: "stock",
-      side: o.side,
-      type: "market",
-      time_in_force: "day",
-      qty: qtyStr,
-      extended_hours: false,
-    };
-    const res = await api("/v1/orders", { method: "POST", body: JSON.stringify(body) });
-    if (res.status === 202 || res.status === 200) {
-      log(`accepted ${o.symbol} order=${res.json.order?.id} status=${res.json.order?.status}`);
+    // Venue volume_cap: one order may not exceed 10% of the venue's
+    // 1-minute volume in that symbol. On that refusal, halve the quantity
+    // and retry with a fresh tag; later ticks pick up the remainder.
+    let qty = o.qty;
+    for (let attempt = 0; attempt <= 6; attempt++) {
+      const qtyStr = qty.toFixed(6).replace(/0+$/, "").replace(/\.$/, "");
+      const tag = `mf1.${COMMIT8}.${DRY ? "dry" : counter}`;
+      log(`${DRY ? "DRY " : ""}${o.side} ${qtyStr} ${o.symbol} (~$${(o.notional * qty / o.qty).toFixed(0)})` +
+          ` weight ${(o.from * 100).toFixed(2)}% -> ${(o.to * 100).toFixed(2)}% tag=${tag}`);
+      if (DRY || !regularOpen) break;
+      const body = {
+        client_order_id: tag,
+        symbol: o.symbol,
+        asset_class: "stock",
+        side: o.side,
+        type: "market",
+        time_in_force: "day",
+        qty: qtyStr,
+        extended_hours: false,
+      };
+      const res = await api("/v1/orders", { method: "POST", body: JSON.stringify(body) });
       counter++;
-    } else {
-      log(`REFUSED ${o.symbol} HTTP ${res.status}: ${res.text.slice(0, 300)}`);
+      if (res.status === 202 || res.status === 200) {
+        log(`accepted ${o.symbol} order=${res.json.order?.id} status=${res.json.order?.status}`);
+        break;
+      }
+      const capped = /volume_cap/i.test(res.text);
+      if (!capped || attempt === 6 || qty / 2 < 1e-6) {
+        log(`REFUSED ${o.symbol} HTTP ${res.status}: ${res.text.slice(0, 300)}`);
+        break;
+      }
+      log(`  volume_cap refusal ${o.symbol} qty=${qtyStr}; halving`);
+      qty /= 2;
     }
   }
   if (!regularOpen) log("session closed: plan shown only, nothing placed");
